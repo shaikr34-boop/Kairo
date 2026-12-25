@@ -12,12 +12,27 @@ I moved scheduling into Kairo. It stores the round locally and registers only th
 
 ## Try it
 
-1. Allow notifications and Alarms & reminders. Microphone access is optional.
-2. Set two alarms one minute apart and start manually.
-3. Lock the phone. Dismiss the first alert, open Kairo and cancel the round.
-4. Check that the second alert stays silent. For a separate cleanup check, let a one-alarm round finish.
+📱 **[Download Kairo v3.0.0 (APK)](https://github.com/shaikr34-boop/Kairo/releases/download/v3.0.0/Kairo-S23-v3.0.apk)**
 
-The default schedule is 20 alarms at 15-minute intervals. Choose 1–100 reminders with a total duration under 24 hours. [Setup, migration and voice controls](docs/phone-guide.md)
+### Installation
+
+1. Download the APK using the link above.
+2. Install it on your Android device.
+3. Allow notifications and Alarms & reminders.
+4. Customize your alarm schedule.
+5. Train your wake phrase or start manually.
+
+### Requirements
+
+- Android 13 or higher
+- Microphone access (optional, for voice activation)
+- No internet connection required
+
+### Feedback
+
+Found a bug or have a feature suggestion?
+
+[Open an issue](https://github.com/shaikr34-boop/Kairo/issues)
 
 ## How it works
 
