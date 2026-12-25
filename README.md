@@ -1,72 +1,46 @@
-# Kairo
+# Kairo 4.1
 
-Offline water reminders for Android 13+ with optional voice activation. Set the number of alarms and the minutes between them. Kairo schedules one alarm at a time and clears the round when it ends.
+[Download the Android APK](https://github.com/shaikr34-boop/Kairo/releases/download/v4.1.0/Kairo-v4.1.apk) · [Release notes](https://github.com/shaikr34-boop/Kairo/releases/tag/v4.1.0)
 
-**Status** • Personal Android project, version 3.0. Built for the Galaxy S23 Ultra. Physical-device validation of this version is pending.
+An offline Android routine timer for study sessions, workouts, work breaks and everyday tasks. Run several timers together, pause just one or cancel the whole session. No account or internet permission.
 
-## Why I built it
+**Beta for Android 13 and later.** Designed for the Galaxy S23 Ultra. On-device validation is still pending. [Phone setup and test guide](docs/phone-guide.md) · [Release notes](docs/release.md)
 
-I wanted a reminder every 15 minutes for five hours. The first version sent 20 alarms to Samsung Clock. When I pressed Cancel All, the phone opened Clock and left the cleanup to me.
+## Try a routine
 
-I moved scheduling into Kairo. It stores the round locally and registers only the next alarm with Android. That gives the app a single pending reminder to cancel and keeps the phone’s Clock list clear.
+- **Home** shows current sessions, a quick timer and favorites. Tap a timer to open the full countdown.
+- **Library** contains 23 built-in routines in eight categories. Tap a routine to review it or use the play button to start.
+- **+** opens the routine builder for custom stages, notes, breaks and repetitions.
+- **Timers** lets you manage sessions independently or cancel all and reset voice.
+- **Settings** includes theme, voice activation and privacy controls.
 
-## Try it
+Try Custom Pomodoro with four 30-minute focus periods, three 5-minute breaks and a final 20-minute break. The total is 2 hours and 35 minutes. Add a subject and a goal, then edit any stage before saving. Presets are customizable starting points. Individual timing choices are not medical or educational recommendations.
 
-📱 **[Download Kairo v3.0.0 (APK)](https://github.com/shaikr34-boop/Kairo/releases/download/v3.0.0/Kairo-S23-v3.0.apk)**
+## Architecture
 
-### Installation
+| Source | Purpose |
+|---|---|
+| [Engine](app/src/main/java/dev/sirsips/Engine.java) | Routine snapshots, concurrent timers, stage transitions, daily voice lock, serialization |
+| [Library](app/src/main/java/dev/sirsips/Library.java) | Presets and Pomodoro generation |
+| [Reminder](app/src/main/java/dev/sirsips/Reminder.java) | One pending Android alarm for the earliest transition, stale broadcast checks and recovery |
+| [Ring](app/src/main/java/dev/sirsips/Ring.java) | Short chime or alarm playback with notification controls |
+| [Home](app/src/main/java/dev/sirsips/Home.java) | Native Android interface, routine editor and permissions |
+| [Store](app/src/main/java/dev/sirsips/Store.java) | AES-GCM storage for routines, notes and timer state via Android Keystore |
+| [Ear](app/src/main/java/dev/sirsips/Ear.java), [Voice](app/src/main/java/dev/sirsips/Voice.java) and [Vault](app/src/main/java/dev/sirsips/Vault.java) | Foreground microphone capture, dynamic time warping and separate encrypted phrase storage |
 
-1. Download the APK using the link above.
-2. Install it on your Android device.
-3. Allow notifications and Alarms & reminders.
-4. Customize your alarm schedule.
-5. Train your wake phrase or start manually.
+## Build and test
 
-### Requirements
-
-- Android 13 or higher
-- Microphone access (optional, for voice activation)
-- No internet connection required
-
-### Feedback
-
-Found a bug or have a feature suggestion?
-
-[Open an issue](https://github.com/shaikr34-boop/Kairo/issues)
-
-## How it works
-
-| Component | Responsibility |
-| --- | --- |
-| [Plan](app/src/main/java/dev/sirsips/Plan.java) | Validates the schedule and calculates alarm times and the daily lock. |
-| [Timeline](app/src/main/java/dev/sirsips/Timeline.java) | Tracks the current round and rejects stale deliveries using a round ID and index. |
-| [Reminder](app/src/main/java/dev/sirsips/Reminder.java) | Schedules, restores and cancels alarms through Android AlarmManager. |
-| [Ring](app/src/main/java/dev/sirsips/Ring.java) | Plays the alarm for up to 30 seconds and exposes a Dismiss action. |
-| [Ear](app/src/main/java/dev/sirsips/Ear.java) and [Voice](app/src/main/java/dev/sirsips/Voice.java) | Capture short samples and compare spectral features with dynamic time warping. |
-| [Vault](app/src/main/java/dev/sirsips/Vault.java) | Encrypts the learned pattern using AES-GCM and an Android Keystore key. |
-
-## Privacy and limitations
-
-Kairo has no internet permission. Tap Listen to open a 15-second listening window. Training allows up to 45 seconds. A match releases the microphone and requires confirmation. Audio samples stay in memory. You can delete the encrypted pattern in the app. Similar sounds can match, so voice activation is unsuitable for identity verification.
-
-The [manifest](app/src/main/AndroidManifest.xml) declares alarm, notification, playback, wake lock, reboot and microphone permissions. Force-stopping Kairo or changing system permissions can interrupt reminders. After reboot, unlock the phone to allow restoration. Test alarm volume and notification behavior on your device.
-
-## Build
-
-Use Android Studio with SDK 35, JDK 17 and a local Gradle 8.9 installation. Open this folder as the project root. No Gradle wrapper or private signing key is bundled. With Gradle on your path, run the following from the repository root.
+Open this directory in Android Studio with SDK 35, JDK 17 and a local Gradle 8.9 installation. The project has no Gradle wrapper or signing key. Run the commands below from the project root with Gradle and Bash available.
 
 ```sh
 gradle :app:assembleDebug
-```
-
-The debug APK is written to `app/build/outputs/apk/debug/`. The package ID `dev.sirsips` preserves the project's original Android identity. A debug build cannot replace an installed APK signed with another key.
-
-## Tests
-
-Run the [Java checks](checks/Check.java) from the repository root using Bash and a JDK.
-
-```bash
 bash checks/run.sh
 ```
 
-The checks cover 7,404 valid combinations of alarm counts and intervals, invalid inputs, midnight rollover, daily locks, cancelled or replaced rounds, missed reminders and synthetic sounds. They simulate schedule transitions. Actual Android delivery, lock-screen playback and speech matching require device tests.
+The debug APK goes in app/build/outputs/apk/debug/. The application ID dev.sirsips preserves the original Android identity. Local debug builds have a different signer from the distributed beta and cannot install over it.
+
+The Java checks cover all presets, 7,404 interval schedules, simultaneous transitions, cancellation, pausing, resuming, extension, skipping, serialization, missed reminders and synthetic sound matching. They do not exercise Android hardware, process restoration, notification delivery or actual speech. The distributed build was compiled directly with Android SDK tools 35.
+
+## Privacy
+
+Names and notes are hidden from notifications by default. The phone can display a next-alarm indicator. Voice activation is optional and requires a tap and confirmation. The microphone does not run in the background. The learned pattern is sensitive data. Similar sounds may match, so do not use it to verify identity. No tracking or network permission. This project has not received an independent security audit.

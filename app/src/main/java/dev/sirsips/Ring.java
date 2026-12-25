@@ -12,11 +12,11 @@ public class Ring extends Service {
     private final Handler h=new Handler(Looper.getMainLooper());
     private MediaPlayer player;
     private ToneGenerator fallback;
-    private String key;
+    private String key,title;
     private PowerManager.WakeLock wake;
     public IBinder onBind(Intent i){return null;}
     static void channel(Context c){
-        NotificationChannel n=new NotificationChannel(CHANNEL,"Water alarms",NotificationManager.IMPORTANCE_HIGH);
+        NotificationChannel n=new NotificationChannel(CHANNEL,"Routine alerts",NotificationManager.IMPORTANCE_HIGH);
         n.setSound(null,null);
         n.setDescription("Dismiss the ringing alarm. Audio uses your alarm volume.");
         c.getSystemService(NotificationManager.class).createNotificationChannel(n);
@@ -29,8 +29,8 @@ public class Ring extends Service {
     Notification notification(String text){
         PendingIntent off=PendingIntent.getBroadcast(this,2,new Intent(this,Reminder.class)
             .setAction(Reminder.STOP).putExtra("key",key),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_CANCEL_CURRENT);
-        return new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.drop)
-            .setContentTitle("Kairo • Drink water").setContentText(text)
+        return new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.mark)
+            .setContentTitle(title).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
             .setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setContentIntent(Reminder.show(this)).setOngoing(true)
             .setDeleteIntent(off).addAction(new Notification.Action.Builder(null,"Dismiss",off).build()).build();
@@ -42,10 +42,19 @@ public class Ring extends Service {
         }
         release();
         key=incoming;
-        startForeground(NOTICE,notification("Alarm "+i.getIntExtra("number",1)+" of "+i.getIntExtra("total",1)));
+        title=i.getStringExtra("title");
+        startForeground(NOTICE,notification(i.getStringExtra("body")));
         playing=true;
         wake=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Kairo:Water");
         wake.acquire(35000);
+        if(i.getIntExtra("mode",1)==Engine.CHIME){
+            try{
+                fallback=new ToneGenerator(AudioManager.STREAM_ALARM,65);
+                fallback.startTone(ToneGenerator.TONE_PROP_ACK,400);
+            }catch(RuntimeException ignored){}
+            h.postDelayed(()->stopSelf(startId),8000);
+            return START_NOT_STICKY;
+        }
         h.postDelayed(()->stopSelf(startId),30000);
         try{
             player=new MediaPlayer();
