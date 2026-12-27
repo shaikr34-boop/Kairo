@@ -47,7 +47,7 @@ public class Reminder extends BroadcastReceiver {
     }
     static boolean commit(Context c){
         revision++;
-        try{Store.write(c,data);schedule(c,data);problem=false;return true;}
+        try{Store.write(c,data);Controls.update(c,data);schedule(c,data);problem=false;return true;}
         catch(Exception ex){problem=true;return false;}
     }
     static void silence(Context c){
@@ -58,8 +58,8 @@ public class Reminder extends BroadcastReceiver {
     static void restore(Context c){
         try{
             Engine e=get(c);
-            if(e.earliest()>0&&e.earliest()<=System.currentTimeMillis()-60000){
-                e.tick(System.currentTimeMillis(),false);
+            if(e.earliest()>0&&e.earliest()<=System.currentTimeMillis()){
+                process(c);return;
             }
             commit(c);
         }catch(Exception ex){problem=true;}
@@ -68,9 +68,11 @@ public class Reminder extends BroadcastReceiver {
         if(list.isEmpty()||!Ring.notifications(c))return;
         String title=list.size()==1?list.get(0).title:list.size()+" routine updates";
         StringBuilder body=new StringBuilder();
-        int mode=QUIET;
+        int mode=QUIET,cue=0;boolean starting=false;
         for(Alert a:list){
-            if(a.sound==ALARM||mode==QUIET)mode=a.sound;
+            if(a.sound==ALARM||mode==QUIET||(a.sound==CUE&&mode==CHIME)){
+                mode=a.sound;cue=a.cue;starting=a.starting;
+            }
             if(body.length()>0)body.append("\n");
             if(list.size()>1)body.append(a.title).append(" • ");
             body.append(a.text);
@@ -78,8 +80,15 @@ public class Reminder extends BroadcastReceiver {
         recent=title+"\n"+body;
         expiry=android.os.SystemClock.elapsedRealtime()+30000;
         String key=UUID.randomUUID().toString();
+        if(mode!=QUIET&&prefs(c).getBoolean("buzz",false)){
+            try{
+                android.os.Vibrator vib=c.getSystemService(android.os.VibratorManager.class).getDefaultVibrator();
+                vib.vibrate(android.os.VibrationEffect.createWaveform(new long[]{0,140,90,140},-1),
+                    android.os.VibrationAttributes.createForUsage(android.os.VibrationAttributes.USAGE_ALARM));
+            }catch(RuntimeException ignored){}
+        }
         if(mode!=QUIET)prefs(c).edit().putString("sound",key).apply();
-        Intent i=new Intent(c,Ring.class).putExtra("key",key).putExtra("mode",mode)
+        Intent i=new Intent(c,Ring.class).putExtra("key",key).putExtra("mode",mode).putExtra("cue",cue).putExtra("starting",starting)
             .putExtra("title",hide?"Kairo • Timer update":title)
             .putExtra("body",hide?"Open Kairo for details":body.substring(0,Math.min(2500,body.length())));
         if(mode==QUIET){
@@ -92,6 +101,11 @@ public class Reminder extends BroadcastReceiver {
     public void onReceive(Context c,Intent intent){
         String action=intent.getAction(),key=intent.getStringExtra("key");
         SharedPreferences p=prefs(c);
+        if(action!=null&&action.startsWith(Controls.ACTION)){Controls.receive(c,intent);return;}
+        if(Intent.ACTION_TIMEZONE_CHANGED.equals(action)||Intent.ACTION_TIME_CHANGED.equals(action)){
+            try{for(Plan plan:get(c).plans)plan.reset(System.currentTimeMillis());}
+            catch(Exception ignored){problem=true;return;}
+        }
         if(STOP.equals(action)){
             if(key!=null&&key.equals(p.getString("sound","")))silence(c);
             return;

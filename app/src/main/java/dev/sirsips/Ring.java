@@ -47,15 +47,43 @@ public class Ring extends Service {
         playing=true;
         wake=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Kairo:Water");
         wake.acquire(35000);
-        if(i.getIntExtra("mode",1)==Engine.CHIME){
+        int style=Reminder.prefs(this).getInt("soundStyle",0);
+        if((i.getIntExtra("mode",1)==Engine.CUE&&style!=2)||(i.getIntExtra("mode",1)==Engine.CHIME&&style==1&&!i.getBooleanExtra("starting",false))){
+            int[] clips={R.raw.cue_next,R.raw.cue_halfway,R.raw.cue_last,R.raw.cue_complete};
+            try{
+                AudioAttributes attrs=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
+                player=MediaPlayer.create(this,clips[i.getIntExtra("cue",0)],attrs,0);
+                if(player!=null){
+                    player.setOnCompletionListener(p->stopSelf(startId));
+                    player.start();
+                    h.postDelayed(()->stopSelf(startId),5000);
+                    return START_NOT_STICKY;
+                }
+            }catch(RuntimeException ignored){}
+        }
+        if(i.getIntExtra("mode",1)==Engine.CHIME||i.getIntExtra("mode",1)==Engine.CUE){
             try{
                 fallback=new ToneGenerator(AudioManager.STREAM_ALARM,65);
-                fallback.startTone(ToneGenerator.TONE_PROP_ACK,400);
+                int[] tones={ToneGenerator.TONE_PROP_ACK,ToneGenerator.TONE_PROP_BEEP,ToneGenerator.TONE_PROP_BEEP2};
+                fallback.startTone(tones[Reminder.prefs(this).getInt("tone",0)],400);
             }catch(RuntimeException ignored){}
             h.postDelayed(()->stopSelf(startId),8000);
             return START_NOT_STICKY;
         }
         h.postDelayed(()->stopSelf(startId),30000);
+        int alarm=Reminder.prefs(this).getInt("ringSound",0);
+        if(alarm!=0){
+            try{
+                fallback=new ToneGenerator(AudioManager.STREAM_ALARM,alarm==1?45:75);
+                h.post(new Runnable(){public void run(){
+                    if(fallback==null||!playing)return;
+                    fallback.startTone(alarm==1?ToneGenerator.TONE_PROP_BEEP:ToneGenerator.TONE_PROP_BEEP2,500);
+                    h.postDelayed(this,alarm==1?1800:1200);
+                }});
+                return START_NOT_STICKY;
+            }catch(RuntimeException ignored){}
+        }
         try{
             player=new MediaPlayer();
             player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)

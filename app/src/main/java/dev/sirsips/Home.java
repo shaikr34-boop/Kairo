@@ -9,6 +9,8 @@ import android.widget.*;
 import android.text.*;
 import android.provider.Settings;
 import java.util.*;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import static dev.sirsips.Engine.*;
 import static android.Manifest.permission.*;
 
@@ -21,7 +23,10 @@ public class Home extends Activity {
     Run target;
     Routine detail;
     String query="";
-    int category=-1,libraryY;
+    int category=-1,libraryY,limit;
+    boolean expanded;
+    int homeBack;
+    final List<Routine> catalog=Library.presets();
     TextView prompt;
     View source;
     boolean motion(){return !reduce&&android.animation.ValueAnimator.areAnimatorsEnabled();}
@@ -152,7 +157,7 @@ public class Home extends Activity {
         dark=prefs.getBoolean("dark",true);
         bg=dark?Color.BLACK:0xfffafaf8;ink=dark?0xfff2f2f5:0xff151518;muted=dark?0xff9a9aa2:0xff5f6068;
         panel=soft=red=dark?0xff0d0d0f:Color.WHITE;line=dark?0xff1c1c21:0xffe8e8e4;
-        mint=honey=dark?0xff8b9cff:0xff4f5fd9;on=dark?Color.BLACK:Color.WHITE;wash=dark?0xff191d32:0xffecedfc;
+        int accent=prefs.getInt("accent",0);mint=honey=(dark?darkAccents:lightAccents)[accent];on=dark?Color.BLACK:Color.WHITE;wash=(mint&0xffffff)|(dark?0x26000000:0x18000000);
         reduce=prefs.getBoolean("reduced",false);
         font=Typeface.createFromAsset(getAssets(),"inter.ttf");
         medium=Typeface.create(font,510,false);strong=Typeface.create(font,610,false);
@@ -184,11 +189,12 @@ public class Home extends Activity {
         if(retained instanceof Routine){draft=(Routine)retained;editing=true;page=2;}
         if(state!=null&&!editing){
             int n=state.getInt("screen",page);
-            if(n==0||n==1||n==2||n==3||n==4||n==9)page=n;
+            if(n==0||n==1||n==2||n==3||n==4||n==9||n==10||n==11||n==12||n==13||n==14||n==15)page=n;
+            homeBack=state.getInt("homeBack",0);
         }
         render();
     }
-    protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("screen",page);}
+    protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("screen",page);b.putInt("homeBack",homeBack);}
     public Object onRetainNonConfigurationInstance(){return editing?draft:null;}
     void go(int n){
         stopMic("");page=n;editing=false;draft=null;render();scroll.scrollTo(0,0);
@@ -202,7 +208,7 @@ public class Home extends Activity {
             if(i==2){ImageView plus=icon(nav,icons[i],"New routine",on,this::create);plus.setBackground(shape(mint,16));continue;}
             TextView t=center(txt(nav,names[i],11,sel?mint:muted,true,0));weight(t,0);
             t.setCompoundDrawables(null,glyph(icons[i],22,t.getCurrentTextColor()),null,null);
-            t.setSelected(sel);t.setCompoundDrawablePadding(dp(4));hit(t,()->{if(n==1){query="";category=-1;}go(n);});
+            t.setSelected(sel);t.setCompoundDrawablePadding(dp(4));hit(t,()->{if(n==1){query="";category=-1;limit=0;expanded=false;}go(n);});
             t.setMinHeight(dp(54));
         }
     }
@@ -225,6 +231,12 @@ public class Home extends Activity {
             case 7:voice();break;
             case 8:intro();break;
             case 9:settings();break;
+            case 10:homeSettings();break;
+            case 11:chooseInterests();break;
+            case 12:recentPage();break;
+            case 13:insights();break;
+            case 14:schedules();break;
+            case 15:preferences();break;
         }
     }
     boolean commit(){
@@ -290,41 +302,121 @@ public class Home extends Activity {
     void today(){
         brand(true);LinearLayout header=box(body,true,16);weight(txt(header,"Today",32,ink,true,0),0);
         fit(txt(header,android.text.format.DateFormat.format("EEE, MMM d",now()).toString(),14,muted,false,0),-2,-2);
-        if(e.runs.isEmpty()){
-            Horizon a=hero();Routine pom=Library.pomodoro(25,5,4,20);
-            TextView k=txt(a,"STUDY   /   4 ROUNDS",11,mint,true,0);k.setLetterSpacing(.12f);
-            TextView title=txt(a,"Pomodoro",compact()?26:29,ink,true,12);hit(title,()->preview(pom));
-            txt(a,compact()?"25 min  ·  5 min":"25 min focus · 5 min break",14,ink,false,0);
-            TextView start=btn(a,"Start focus",mint,()->launch(pom));leading(start,R.drawable.ic_play,17);pad(start,18,8);
-            start.setMinHeight(dp(48));start.setBackground(shape(mint,28));
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);p.topMargin=dp(30);start.setLayoutParams(p);
-        }else{
+        if(!e.runs.isEmpty()){
             section("Active timers","See all",()->go(3));live(e.runs.get(0));
+        }else if(e.showFeature){
+            Horizon a=hero();Routine pick=e.featured(catalog);
+            int group=Arrays.asList(Library.groups).indexOf(pick.category);
+            String categoryLabel=group<0?"Custom":cat(group);
+            TextView k=txt(a,categoryLabel.toUpperCase(Locale.ROOT)+"   /   "+(e.featureId.isEmpty()?"FOR YOU":"PINNED"),11,mint,true,0);
+            k.setLetterSpacing(.10f);
+            TextView title=txt(a,name(pick),compact()?24:27,ink,true,12);
+            title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);
+            title.setPadding(0,0,dp(54),0);hit(title,()->preview(pick));
+            txt(a,describe(pick),14,ink,false,0);
+            TextView start=btn(a,"Start routine",mint,()->launch(pick));leading(start,R.drawable.ic_play,17);pad(start,18,8);
+            start.setMinHeight(dp(48));start.setBackground(shape(mint,28));
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);p.topMargin=dp(24);start.setLayoutParams(p);
         }
-        LinearLayout tools=box(body,!big(),12);
-        leading(btn(tools,"Quick timer",panel,()->stage(-1,true)),R.drawable.ic_timer,20);
-        leading(btn(tools,"New routine",panel,this::create),R.drawable.ic_plus,20);
+        if(e.showTools){
+            LinearLayout tools=box(body,!big(),12);
+            leading(btn(tools,"Quick timer",panel,()->stage(-1,true)),R.drawable.ic_timer,20);
+            leading(btn(tools,"New routine",panel,this::create),R.drawable.ic_plus,20);
+        }
         reminders();
-        section("Favorites","See all",()->openSaved(0));
-        LinearLayout f=list(body,6);int n=0;
-        for(Routine r:e.saved)if(r.favorite&&n++<3)routineRow(f,r,false);
-        if(n==0)arrow(f,R.drawable.ic_heart,"Find a routine","Tap a heart to pin it here.",()->go(1));
         if(e.locked(now())||Ring.playing)resetButton();
+        if(e.keepRecent&&!e.recent.isEmpty()){
+            section("Recent","See all",()->go(12));
+            LinearLayout last=list(body,6);
+            for(int i=0;i<Math.min(2,e.recent.size());i++)routineRow(last,e.recent.get(i),false);
+        }
+        if(!e.interests.isEmpty()){
+            section("Your categories","Edit",()->{homeBack=0;go(11);});
+            LinearLayout cats=list(body,6);
+            for(int g:e.interests){
+                Routine pick=Library.ranked(catalog,g,"",0,e).get(0);
+                arrow(cats,tiles[g],cat(g),name(pick),()->{category=g;expanded=false;limit=0;query="";go(1);});
+            }
+        }
+        if(e.showFavorites){
+            section("Favorites","See all",()->openSaved(0));
+            LinearLayout f=list(body,6);int n=0;
+            for(Routine r:e.saved)if(r.favorite&&n++<3)routineRow(f,r,false);
+            if(n==0)arrow(f,R.drawable.ic_heart,"Find a routine","Tap a heart to pin it here.",()->go(1));
+        }
+        if(!e.showFeature&&!e.showTools&&!e.showFavorites&&e.interests.isEmpty()&&e.recent.isEmpty()&&e.runs.isEmpty())
+            btn(body,"Browse routines",mint,()->go(1));
+        link(body,"Customize Home",()->{homeBack=0;go(10);});
+    }
+    void recentPage(){
+        spacer(bar("Recent routines",()->go(0)));
+        txt(body,"Your last five starts. Tap play to start a fresh timer with the same settings.",14,muted,false,8);
+        LinearLayout f=list(body,16);
+        for(Routine r:e.recent)routineRow(f,r,false);
+        link(body,"Clear recent routines",()->ask("Clear recent routines?","Favorites, saved routines and active timers will stay.","Clear",()->{
+            e.recent.clear();commit();go(0);
+        }));
+    }
+    void recentSwitch(LinearLayout f){
+        toggle(f,R.drawable.ic_timer,"Recent routines","Keep the last five routines and notes encrypted on this device. Turning off clears them.",e.keepRecent,()->{
+            if(e.keepRecent&&!e.recent.isEmpty())ask("Turn off recent routines?","Remove recent copies. Saved routines stay.","Turn off",()->{e.setRecent(false);commit();render();});
+            else{e.setRecent(!e.keepRecent);commit();render();}
+        });
+    }
+    void homeSettings(){
+        spacer(bar("Customize Home",()->go(homeBack)));
+        LinearLayout f=list(body,12);
+        arrow(f,R.drawable.ic_library,"Your categories",e.interests.isEmpty()?"Choose up to three":interestSummary(),()->go(11));
+        toggle(f,R.drawable.ic_home,"Featured routine",name(e.featured(catalog)),e.showFeature,()->{e.showFeature=!e.showFeature;commit();render();});
+        toggle(f,R.drawable.ic_plus,"Quick actions","Quick timer and New routine",e.showTools,()->{e.showTools=!e.showTools;commit();render();});
+        toggle(f,R.drawable.ic_heart,"Favorites","Show pinned shortcuts",e.showFavorites,()->{e.showFavorites=!e.showFavorites;commit();render();});
+        recentSwitch(f);
+        if(!e.featureId.isEmpty())link(body,"Use automatic featured routine",()->{e.featureId="";commit();render();});
+        txt(body,"Open a routine and tap Feature on Home to keep it at the top. Active timers always take priority.",14,muted,false,16);
+        btn(body,"View Home",mint,()->go(0));
+    }
+    String interestSummary(){
+        ArrayList<String> names=new ArrayList<>();for(int g:e.interests)names.add(cat(g));
+        return TextUtils.join(" · ",names);
+    }
+    void chooseInterests(){
+        boolean intro=!prefs.getBoolean("intro4",false);
+        if(!intro)spacer(bar("Your categories",()->go(0)));
+        title("What fits your day?");
+        txt(body,"Choose up to three in order. The first guides your featured routine unless you pin one. All eight stay in Library.",14,muted,false,8);
+        if(intro)link(body,"Skip for now",()->{e.interests.clear();finishIntro();});
+        LinearLayout f=list(body,12);
+        for(int g=0;g<8;g++){
+            int k=g,position=e.interests.indexOf(g);
+            LinearLayout row=entry(f,tiles[g],cat(g),position<0?"":"Choice "+(position+1),()->{
+                if(!e.choose(k)){toast("Remove a choice before adding another.");return;}
+                if(!intro)commit();render();
+            });
+            row.setSelected(position>=0);row.setStateDescription(position<0?"Not selected":"Choice "+(position+1));
+            symbol(row,position<0?R.drawable.ic_plus:R.drawable.ic_minus,18,position<0?muted:mint,24);
+        }
+        btn(body,intro?"Continue":"View Home",mint,()->{if(intro)finishIntro();else go(0);});
+    }
+    void finishIntro(){
+        if(commit()){prefs.edit().putBoolean("intro4",true).apply();go(0);}
     }
     void resetButton(){
-        btn(body,e.runs.isEmpty()&&!Ring.playing?"Reset voice lock":"Cancel all & reset voice",panel,()->ask("Reset this session?","All Kairo timers will stop. Saved routines and your voice pattern stay on the phone. The microphone stays off.","Reset",()->{
+        btn(body,e.runs.isEmpty()&&!Ring.playing?"Reset voice lock":"Cancel all & reset voice",panel,()->ask("Reset this session?","Current timers will stop. Recurring schedules stay enabled. Saved routines and your voice pattern stay on the phone. The microphone stays off.","Reset",()->{
             e.clear();Reminder.silence(this);getSystemService(NotificationManager.class).cancel(25);Reminder.recent="";commit();go(0);
         }));
     }
     void multiple(){
         LinearLayout a=box(body,true,6);weight(txt(a,"Timers",32,ink,true,0),0);icon(a,R.drawable.ic_plus,"Quick timer",ink,()->stage(-1,true));
+        LinearLayout menu=box(body,true,4);
+        weight(link(menu,"Schedules",()->{planBack=3;go(14);}),0);
+        weight(link(menu,"Insights",()->{reportBack=3;reportPage=0;historySize=12;go(13);}),0);
         int n=e.runs.size();txt(body,n+" active  ·  Managed on this device",14,muted,false,4);reminders();
         if(n==0)empty("No active timers","Start a routine or create a quick timer.","Browse routines",()->go(1));
         for(Run j:e.runs)live(j);
         if(e.locked(now())||Ring.playing)resetButton();
     }
     String name(Routine r){return r.name.equals("Pomodoro 25 / 5")?"Pomodoro":r.name;}
-    String time(long t){return t>=3600?String.format(Locale.US,"%d:%02d:%02d",t/3600,t/60%60,t%60):String.format(Locale.US,"%02d:%02d",t/60,t%60);}
+    static String time(long t){return t>=3600?String.format(Locale.US,"%d:%02d:%02d",t/3600,t/60%60,t%60):String.format(Locale.US,"%02d:%02d",t/60,t%60);}
     void showTime(Run j,TextView clock,Dial dial){
         Runnable r=()->{
             if(j.pos>=j.r.count())return;
@@ -454,14 +546,19 @@ public class Home extends Activity {
         symbol(a,i<0?R.drawable.ic_timer:tiles[i],22,color,44).setBackground(shape((color&0xffffff)|0x1a000000,15));
     }
     String describe(Routine r){
+        if(r.id.equals("preset:HIIT")||r.id.equals("preset:Tabata-style timer"))return r.steps.get(0).seconds+"s on · "+r.steps.get(1).seconds+"s rest · "+r.repeat+" rounds";
+        if(r.id.equals("preset:Plank timer"))return "1 min · Spoken cues";
         if(r.name.equals("Pomodoro 25 / 5"))return "25 min focus · 5 min break";
         if(r.steps.size()==1&&r.repeat>1)return "Every "+duration(r.steps.get(0).seconds).trim()+" · "+r.repeat+" times";
         return duration(r.length()).trim();
     }
-    void routineRow(LinearLayout p,Routine r,boolean heart){
+    void routineRow(LinearLayout p,Routine r,boolean heart){routineRow(p,r,heart,"");}
+    void routineRow(LinearLayout p,Routine r,boolean heart,String tag){
         rule(p);LinearLayout row=box(p,true,0);row.setMinimumHeight(dp(72));
         LinearLayout open=box(row,true,0);weight(open,0);hit(open,()->preview(r));open.setMinimumHeight(dp(72));
         tile(open,r);LinearLayout copy=box(open,false,0);weight(copy,12);
+        pad(copy,0,10);
+        if(!tag.isEmpty())txt(copy,tag,12,mint,true,0);
         txt(copy,name(r),16,ink,true,0);txt(copy,describe(r),13,muted,false,2);
         if(heart)heart(row,r);else{
             FrameLayout play=new FrameLayout(this);row.addView(play,dp(48),dp(48));hit(play,()->launch(r));play.setContentDescription("Start "+name(r));
@@ -491,25 +588,31 @@ public class Home extends Activity {
     }
     void openSaved(int from){savedBack=from;go(2);}
     String cat(int i){return i==6?"Cooking":Library.groups[i];}
+    void browse(int group){
+        category=group;expanded=false;render();scroll.scrollTo(0,0);
+    }
+    void durationMenu(){
+        LinearLayout f=form();AlertDialog d=dialog("Total time",wrap(f),"Done",()->{});
+        for(int m:new int[]{0,5,15,30,60}){
+            String name=m==0?"Any length":"Up to "+m+" minutes";
+            btn(f,name,m==limit?mint:panel,()->{limit=m;d.dismiss();browse(category);});
+        }
+    }
     void explore(){
-        LinearLayout a=box(body,true,0);weight(txt(a,"Library",32,ink,true,0),0);
+        LinearLayout a=box(body,true,0);if(category>=0)icon(a,R.drawable.ic_back,"All categories",ink,()->browse(-1));
+        weight(txt(a,category<0?"Library":cat(category),category<0?32:26,ink,true,0),0);
         icon(a,R.drawable.ic_heart,"Favorites",ink,()->{libraryY=scroll.getScrollY();openSaved(1);});
-        txt(body,"23 routines · 8 categories",14,muted,false,8);
+
         LinearLayout search=box(body,true,16);search.setBackground(outline(panel,16));pad(search,12,2);
         symbol(search,R.drawable.ic_search,20,muted,24);
-        EditText field=new EditText(this);field.setHint("Search routines");field.setHintTextColor(muted);field.setTextColor(ink);
+        EditText field=new EditText(this);field.setHint("Search routines or stages");field.setHintTextColor(muted);field.setTextColor(ink);
         field.setTextSize(15);field.setTypeface(font);field.setSingleLine();field.setBackground(null);field.setText(query);field.setMinHeight(dp(48));
         field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);search.addView(field);weight(field,12);
-        HorizontalScrollView strip=new HorizontalScrollView(this);strip.setHorizontalScrollBarEnabled(false);add(body,strip,10);
-        LinearLayout line=new LinearLayout(this);line.setOrientation(0);strip.addView(line);
-        LinearLayout results=box(body,false,8);
-        for(int i=-1;i<8;i++){
-            int k=i;TextView t=btn(line,i<0?"All":cat(i),i==category?mint:panel,()->{category=k;render();});
-            pad(t,16,8);t.setMinHeight(dp(48));t.setTextSize(13);t.setSelected(i==category);
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);lp.rightMargin=dp(8);t.setLayoutParams(lp);
-            if(i==category)t.post(()->strip.scrollTo(Math.max(0,t.getLeft()-dp(64)),0));
-        }
-        field.addTextChangedListener(new Watch(){public void afterTextChanged(Editable x){query=x.toString();results(results);}});
+        LinearLayout tools=box(body,true,4);
+        weight(txt(tools,category<0?"Categories":"Routines",17,ink,true,0),0);
+        link(tools,limit==0?"Any length  ▾":"≤ "+limit+" min  ▾",this::durationMenu);
+        LinearLayout results=box(body,false,0);
+        field.addTextChangedListener(new Watch(){public void afterTextChanged(Editable x){query=x.toString();expanded=false;results(results);}});
         results(results);
     }
     abstract class Watch implements TextWatcher{
@@ -517,19 +620,45 @@ public class Home extends Activity {
         public void onTextChanged(CharSequence s,int start,int before,int count){}
     }
     void results(LinearLayout out){
-        out.removeAllViews();List<Routine> library=Library.presets();
-        for(int i=0;i<8;i++){
+        out.removeAllViews();
+        boolean searching=!query.trim().isEmpty();
+        LinearLayout categories=null;
+        for(int order=0;order<Library.groups.length;order++){
+            int i=e.groupAt(order);
             if(category>=0&&category!=i)continue;
-            ArrayList<Routine> list=new ArrayList<>();
-            for(Routine r:library)if(r.category.equals(Library.groups[i])&&(r.name+" "+cat(i)).toLowerCase(Locale.ROOT).contains(query.trim().toLowerCase(Locale.ROOT)))list.add(r);
-            if(list.isEmpty())continue;
-            txt(out,cat(i)+"   "+list.size(),19,ink,true,12);
-            LinearLayout a=list(out,12);for(Routine r:list)routineRow(a,r,false);
-            if(i==0)link(out,"Custom Pomodoro",this::focusSetup);
+            int group=i;
+            ArrayList<Routine> rows=Library.ranked(catalog,i,query,limit,e);
+            if(rows.isEmpty())continue;
+            Routine first=rows.get(0);
+            boolean frequent=e.uses(first)>=2;
+            if(category<0&&!searching){
+                if(categories==null)categories=list(out,0);
+                String hint=frequent?"Most used by you":Library.pick(i,first)<3?"Top pick":"Try";
+                arrow(categories,tiles[i],cat(i),hint+" · "+name(first),()->browse(group));
+                continue;
+            }
+            if(category<0)txt(out,cat(i)+" · "+rows.size(),18,ink,true,12);
+            int visible=expanded||searching&&category>=0?rows.size():Math.min(3,rows.size());
+            if(!searching){
+                String heading=expanded?"All "+rows.size()+" routines":frequent?"Your picks":limit==0?"Recommended":"Fits your time";
+                txt(out,heading,14,muted,true,8);
+            }
+            LinearLayout card=list(out,10);
+            for(int x=0;x<visible;x++){
+                Routine r=rows.get(x);
+                String tag=x==0&&frequent?"Most used by you":Library.pick(i,r)==0?"Top pick":Library.pick(i,r)<3?"Recommended":"";
+                routineRow(card,r,false,tag);
+            }
+            if(visible<rows.size())link(out,"See all "+rows.size()+" · "+cat(i),()->{
+                if(category<0)browse(group);else{expanded=true;results(out);}
+            });
+            else if(expanded)link(out,"Show fewer",()->browse(group));
+            if(category==0&&!searching)link(out,"Custom Pomodoro",this::focusSetup);
+            if(category==3&&!searching)link(out,"Build a workout",()->{for(Routine w:catalog)if(w.id.equals("preset:Custom workout")){edit(w,false);break;}});
         }
         if(out.getChildCount()==0){
             txt(out,"No routines found",20,ink,true,28);
-            link(out,"Clear search and filters",()->{query="";category=-1;render();});
+            link(out,"Clear search and filters",()->{query="";limit=0;browse(-1);});
         }
     }
     void saved(){
@@ -554,6 +683,9 @@ public class Home extends Activity {
         LinearLayout top=bar("Routine",()->returnTo(detailBack));heart(top,r);undoChip();
         tile(box(body,true,18),r);title(name(r));
         txt(body,r.category+"   ·   "+duration(r.length()).trim()+" total",14,muted,false,6);
+        for(Step step:r.steps)if(step.sound==CUE){
+            txt(body,"Spoken progress cues use alarm volume. Change them in the stage editor.",14,muted,false,12);break;
+        }
         txt(body,"Session plan",20,ink,true,24);
         LinearLayout p=list(body,12);
         boolean pom=r.id.startsWith("preset:Pomodoro")&&r.steps.size()>2&&!e.saved.contains(r);
@@ -565,11 +697,23 @@ public class Home extends Activity {
         }else for(Step s:r.steps)stepLine(p,R.drawable.ic_clock,s.name,s.note,duration(s.seconds).trim());
         txt(body,(pom?"The long break replaces the final short break. ":r.repeat>1?"Repeat "+r.repeat+" times. ":"")+
             (r.manual?"Tap Begin between stages.":"Stages advance automatically."),14,muted,false,16);
-        leading(btn(body,"Start routine",mint,()->launch(r)),R.drawable.ic_play,18);
+        if(r.id.equals("preset:Gym rest timer")){
+            txt(body,"Start a rest timer",16,ink,true,16);
+            for(int sec:new int[]{60,90,120,150,180})btn(body,sec+" seconds",sec==90?mint:panel,()->{
+                Routine copy=r.copy();copy.steps.get(0).seconds=sec;launch(copy);
+            });
+        }else leading(btn(body,"Start routine",mint,()->launch(r)),R.drawable.ic_play,18);
         boolean saved=e.saved.contains(r);
         leading(btn(body,saved?"Edit routine":"Customize",panel,()->edit(r,saved)),R.drawable.ic_edit,18);
+        leading(link(body,"Schedule",()->planEditor(r,null)),R.drawable.ic_clock,18);
         leading(link(body,"Voice activation",()->{spoken=r;openVoice(5);}),R.drawable.ic_mic,18);
-        if(saved)link(body,"Delete saved routine",()->ask("Delete routine?","Active timers keep running.","Delete",()->{e.saved.remove(r);commit();go(2);}));
+        if(!e.recent.contains(r)&&!r.category.equals("Quick")){
+            boolean featured=e.featureId.equals(r.id)&&e.showFeature;
+            link(body,featured?"Remove featured pin":"Feature on Home",()->{
+                e.featureId=featured?"":r.id;e.showFeature=true;if(commit())go(0);
+            });
+        }
+        if(saved)link(body,"Delete saved routine",()->ask("Delete routine?","Active timers and separate schedules keep running.","Delete",()->{e.forget(r);commit();go(2);}));
     }
     void stepLine(LinearLayout p,int icon,String name,String sub,String duration){
         LinearLayout a=entry(p,icon,name,sub,null);
@@ -599,7 +743,7 @@ public class Home extends Activity {
         Routine saved=draft;
         if(commit()){editing=false;draft=null;page=2;preview(saved);}
     }
-    static final String[] sounds={"Chime","Ring","Silent"};
+    static final String[] sounds={"Chime","Ring","Silent","Voice cue"};
     void editor(){
         LinearLayout a=bar("Routine builder",this::discard);link(a,"Save",this::saveDraft);
         EditText name=input(body,"Routine name",draft.name,60,false);
@@ -676,15 +820,18 @@ public class Home extends Activity {
         }
         EditText note=input(f,"Note or instruction",s.note,400,false);
         int[] tone={s.sound};
-        LinearLayout line=box(f,true,10);TextView[] choices=new TextView[3];
-        for(int i=0;i<3;i++){
+        TextView[] choices=new TextView[sounds.length];
+        LinearLayout line=null;
+        for(int i=0;i<sounds.length;i++){
+            if(i%2==0)line=box(f,true,10);
             int index=i;choices[i]=btn(line,sounds[i],soft,()->{
                 tone[0]=index;
-                for(int z=0;z<3;z++)choices[z].setText((z==index?"✓ ":"")+sounds[z]);
+                for(int z=0;z<sounds.length;z++)choices[z].setText((z==index?"✓ ":"")+sounds[z]);
             });
+            weight(choices[i],i%2==0?0:8);
         }
         choices[tone[0]].setText("✓ "+sounds[tone[0]]);
-        txt(f,"Choose a short chime, a 30-second alarm or a silent notification.",14,muted,false,8);
+        txt(f,"Voice cues announce stage progress in English using offline audio. No mic needed.",14,muted,false,8);
         EditText cycles=quick?input(f,"Repeat (1–100)","1",3,true):null;
         AlertDialog d=dialog(quick?"Quick timer":k<0?"Add stage":"Edit stage",wrap(f),quick?"Start":"Apply",()->{});
         d.getButton(-1).setOnClickListener(v->{
@@ -715,22 +862,25 @@ public class Home extends Activity {
         LinearLayout f=box(body,false,16);
         entry(f,R.drawable.ic_bell,"Alerts when you need them","Set up reminders before your first timer.",null);
         entry(f,R.drawable.ic_off,"Voice is optional","The microphone starts off.",null);
-        btn(body,"Get started",mint,()->{prefs.edit().putBoolean("intro4",true).apply();go(0);});
+        btn(body,"Get started",mint,()->go(11));
         link(body,"How privacy works",()->go(4));
     }
     void settings(){
         title("Settings");label(body,"PREFERENCES");
         LinearLayout f=list(body,12);
+        arrow(f,R.drawable.ic_home,"Customize Home","Categories, shortcuts and recent routines",()->{homeBack=9;go(10);});
         toggle(f,R.drawable.ic_moon,"Dark theme","",dark,()->{prefs.edit().putBoolean("dark",!dark).apply();recreate();});
         toggle(f,R.drawable.ic_eye,"Reduce motion","Also follows Android settings",reduce,()->{
             reduce=!reduce;prefs.edit().putBoolean("reduced",reduce).apply();render();
         });
-        arrow(f,R.drawable.ic_bell,"Alarm sound","Set per stage",()->ask("Stage alerts","Choose Chime, Ring or Silent in the stage editor. Ring uses the alarm volume for up to 30 seconds.","Got it",()->{}));
+        arrow(f,R.drawable.ic_bell,"Display & alerts","Accent, sound, vibration and timer controls",()->go(15));
+        arrow(f,R.drawable.ic_clock,"Schedules","Weekly automatic starts",()->{planBack=9;go(14);});
+        arrow(f,R.drawable.ic_library,"Insights","Time, streaks and history",()->{reportBack=9;reportPage=0;historySize=12;go(13);});
         label(body,"DEVICE CONTROLS");LinearLayout a=list(body,12);
         arrow(a,R.drawable.ic_off,"Voice activation",e.locked(now())?"Mic off · Locked":"Mic off",()->openVoice(9));
         arrow(a,R.drawable.ic_shield,"Privacy","Storage and permissions",()->go(4));
         arrow(a,R.drawable.ic_heart,"Saved routines","",()->openSaved(9));
-        leading(center(txt(body,"Offline · Kairo 4.1",13,muted,false,32)),R.drawable.ic_lock,16);
+        leading(center(txt(body,"Offline · Kairo 5.0",13,muted,false,32)),R.drawable.ic_lock,16);
     }
     void openVoice(int from){
         voiceBack=from;if(from!=5)spoken=Library.pomodoro(25,5,4,20);
@@ -770,8 +920,32 @@ public class Home extends Activity {
     }
     void chooseVoice(){
         LinearLayout f=form();AlertDialog d=dialog("Select routine",wrap(f),"Done",()->{});
-        ArrayList<Routine> options=new ArrayList<>(e.saved);options.addAll(Library.presets());
-        for(Routine r:options)entry(f,R.drawable.ic_timer,name(r),describe(r),()->{spoken=r;d.dismiss();render();});
+        ArrayList<Routine> options=new ArrayList<>(e.saved);
+        for(Routine r:catalog)if(stored(r)==null)options.add(r);
+        EditText filter=input(f,"Find a routine","",60,false);
+        LinearLayout items=box(f,false,8);
+        Runnable refresh=new Runnable(){
+            int group=-1;
+            public void run(){
+                items.removeAllViews();
+                boolean searching=!str(filter).isEmpty();
+                if(!searching&&group==-1){
+                    if(!e.saved.isEmpty())arrow(items,R.drawable.ic_heart,"Saved routines","",()->{group=8;run();});
+                    for(int i=0;i<8;i++){
+                        int k=i;
+                        arrow(items,tiles[i],cat(i),"",()->{group=k;run();});
+                    }
+                    return;
+                }
+                if(!searching)link(items,"All categories",()->{group=-1;run();});
+                List<Routine> rows=searching?options:group==8?e.saved:Library.ranked(catalog,group,"",0,e);
+                for(Routine r:rows)if(Library.matches(r,str(filter),0))
+                    entry(items,R.drawable.ic_timer,name(r),describe(r),()->{spoken=r;d.dismiss();render();});
+                if(items.getChildCount()==0)txt(items,"No matching routines",14,muted,false,8);
+            }
+        };
+        filter.addTextChangedListener(new Watch(){public void afterTextChanged(Editable ignored){refresh.run();}});
+        refresh.run();
     }
     void privacy(){
         spacer(bar("Privacy",()->go(prefs.getBoolean("intro4",false)?9:8)));
@@ -786,6 +960,12 @@ public class Home extends Activity {
         arrow(f,R.drawable.ic_bell,"Alarm access",exact()&&Ring.notifications(this)?"Notifications and exact alarms enabled":"Review permissions",()->{
             if(!exact()||!Ring.notifications(this))access();
             else startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName())));
+        });
+        recentSwitch(f);
+        trackingSwitch(f);
+        toggle(f,R.drawable.ic_library,"Most used by you","Rank built-in routines by starts on this phone. Turning this off clears the counts.",e.personal,()->{
+            if(e.personal)ask("Clear routine counts?","Your saved routines and favorites will stay.","Turn off",()->{e.personalize(false);commit();render();});
+            else{e.personalize(true);commit();render();}
         });
         label(body,"LOCAL DATA");
         if(vault.exists())btn(body,"Erase voice pattern",panel,()->ask("Erase voice pattern?","This removes the encrypted pattern and its key. Manual timers stay available.","Erase",()->{
@@ -830,7 +1010,9 @@ public class Home extends Activity {
         if(speech!=null&&ear!=null)speech.setText("Mic on  ·  "+Math.max(0,(ear.end-SystemClock.elapsedRealtime()+999)/1000)+"s");
         if(prompt!=null&&ear!=null)prompt.setText(message);
         for(Runnable r:ticks)r.run();
-        h.postDelayed(this,350);
+        long delay=ear!=null||!e.runs.isEmpty()?350:3000;
+        if(e.earliest()>0)delay=Math.min(delay,Math.max(30,e.earliest()-now()));
+        h.postDelayed(this,delay);
     }};
     public void onWindowFocusChanged(boolean focus){
         super.onWindowFocusChanged(focus);if(!focus&&ear!=null)stopMic("Listening stopped");
@@ -838,7 +1020,7 @@ public class Home extends Activity {
     protected void onResume(){
         super.onResume();resumed=true;if(e==null)return;
         if(exact()&&e.earliest()!=0&&Reminder.event(this,"",PendingIntent.FLAG_NO_CREATE|PendingIntent.FLAG_IMMUTABLE)==null)Reminder.restore(this);
-        render();h.post(refresh);
+        Controls.update(this,e);render();h.post(refresh);
     }
     public void onNewIntent(Intent i){
         super.onNewIntent(i);
@@ -849,6 +1031,14 @@ public class Home extends Activity {
     public void onBackPressed(){
         if(ear!=null){stopMic("Stopped");render();}
         else if(editing)discard();
+        else if(page==10)go(homeBack);
+        else if(page==11)go(prefs.getBoolean("intro4",false)?0:8);
+        else if(page==12)go(0);
+        else if(page==13)go(reportBack);
+        else if(page==15)go(9);
+        else if(page==14)go(planBack);
+        else if(page==1&&expanded)browse(category);
+        else if(page==1&&category>=0)browse(-1);
         else if(page==5)returnTo(detailBack);
         else if(page==7)go(voiceBack);
         else if(page==2)returnTo(savedBack);
@@ -857,4 +1047,181 @@ public class Home extends Activity {
         else go(0);
     }
 
+    int reportPage,historySize=12,reportBack=9,planBack=3;
+    final String[] weekdays={"Mon","Tue","Wed","Thu","Fri","Sat","Sun"};
+    String amount(long seconds){return seconds==0?"0 min":duration(seconds).trim();}
+    void trackingSwitch(LinearLayout f){
+        toggle(f,R.drawable.ic_library,"Completion history","Keep up to 2,000 finishes locally. Turning off erases this history.",e.stats,()->{
+            if(e.stats)ask("Erase completion history?","Your schedules, favorites and active timers will stay.","Turn off",()->{
+                e.tracking(false);commit();render();
+            });
+            else{e.tracking(true);commit();render();}
+        });
+    }
+    void insights(){
+        spacer(bar("Insights",()->go(reportBack)));
+        trackingSwitch(list(body,12));
+        if(!e.stats){
+            txt(body,"When enabled, new timers record their name, category, completion date and running time on this phone. No notes or audio are included.",15,muted,false,16);
+            return;
+        }
+        if(e.history.isEmpty()){
+            empty("Your first week","Finish a new routine to see its time here. Canceled timers are excluded.","Choose a routine",()->go(1));return;
+        }
+        long today=LocalDate.now().toEpochDay(),from=today-6-7L*reportPage;
+        long[] totals=e.totals(from,7);
+        long sum=0,max=1;for(long n:totals){sum+=n;max=Math.max(max,n);}
+        int count=0;Map<String,Long> groups=new LinkedHashMap<>();
+        for(Finish x:e.history)if(x.day>=from&&x.day<from+7){
+            count++;groups.put(x.category,groups.getOrDefault(x.category,0L)+x.seconds);
+        }
+        LinearLayout head=card(panel);
+        txt(head,amount(sum),32,ink,true,0);
+        txt(head,count+" finished  ·  Current streak "+e.streak(today)+" days",14,muted,false,6);
+        java.time.format.DateTimeFormatter fmt=java.time.format.DateTimeFormatter.ofPattern("MMM d");
+        LinearLayout period=box(head,true,12);
+        if(e.history.get(0).day<from)icon(period,R.drawable.ic_back,"Previous week",mint,()->{reportPage++;render();});
+        weight(center(txt(period,LocalDate.ofEpochDay(from).format(fmt)+" – "+LocalDate.ofEpochDay(from+6).format(fmt),15,ink,true,0)),0);
+        if(reportPage>0)icon(period,R.drawable.ic_next,"Next week",mint,()->{reportPage--;render();});
+        for(int i=0;i<7;i++){
+            LinearLayout row=box(head,true,8);
+            fit(txt(row,weekdays[LocalDate.ofEpochDay(from+i).getDayOfWeek().getValue()-1],13,muted,false,0),38,-2);
+            Dial graph=new Dial(this,true);graph.progress((float)totals[i]/max);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(8),1);lp.rightMargin=dp(10);row.addView(graph,lp);
+            fit(txt(row,amount(totals[i]),13,ink,false,0),-2,-2);
+        }
+        for(Map.Entry<String,Long> group:groups.entrySet())
+            txt(head,group.getKey()+"   ·   "+amount(group.getValue()),14,mint,true,10);
+        txt(body,"Each completed timer counts separately, including breaks. Time paused is excluded. Totals go to the finish date.",13,muted,false,12);
+        label(body,"RECENT FINISHES");
+        LinearLayout rows=list(body,10);
+        for(int i=e.history.size()-1;i>=Math.max(0,e.history.size()-historySize);i--){
+            Finish x=e.history.get(i);
+            entry(rows,R.drawable.ic_check,x.name,LocalDate.ofEpochDay(x.day)+" · "+amount(x.seconds),null);
+        }
+        if(historySize<e.history.size())link(body,"Show older finishes",()->{historySize+=12;render();});
+    }
+    String dayText(int mask){
+        if(mask==127)return "Every day";if(mask==31)return "Weekdays";if(mask==96)return "Weekends";
+        ArrayList<String> picked=new ArrayList<>();
+        for(int d=0;d<7;d++)if((mask&(1<<d))!=0)picked.add(weekdays[d]);
+        return TextUtils.join(" · ",picked);
+    }
+    String nextText(Plan plan){
+        return new java.text.SimpleDateFormat("EEE, MMM d · HH:mm",Locale.getDefault()).format(new Date(plan.next));
+    }
+    void agenda(){
+        LinearLayout f=form();
+        long stamp=now();
+        for(int i=0;i<7;i++){
+            LocalDate day=LocalDate.now().plusDays(i);
+            label(f,(i==0?"TODAY  ·  ":"")+day.format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d")).toUpperCase(Locale.ROOT));
+            ArrayList<Plan> rows=new ArrayList<>();
+            for(Plan p:e.plans)if(p.enabled){
+                long when=p.on(day);
+                if(when>=stamp&&when>=p.next)rows.add(p);
+            }
+            rows.sort(Comparator.comparingLong(p->p.on(day)));
+            if(rows.isEmpty())txt(f,"No upcoming starts",14,muted,false,6);
+            for(Plan p:rows)entry(f,R.drawable.ic_clock,name(p.routine),
+                new java.text.SimpleDateFormat("HH:mm",Locale.getDefault()).format(new Date(p.on(day)))+" · "+amount(p.routine.length()),null);
+        }
+        dialog("Next seven days",wrap(f),"Done",()->{});
+    }
+    void schedules(){
+        spacer(bar("Schedules",()->go(planBack)));
+        txt(body,"Routines start automatically at local time. Open a routine and tap Schedule to add it here.",15,muted,false,12);
+        if(!exact()||!Ring.notifications(this))btn(body,"Review alarm access",mint,this::access);
+        if(!e.plans.isEmpty())link(body,"Next seven days",this::agenda);
+        ArrayList<Plan> sorted=new ArrayList<>(e.plans);
+        sorted.sort(Comparator.comparingLong(p->p.enabled?p.next:Long.MAX_VALUE));
+        for(Plan plan:sorted){
+            LinearLayout f=card(panel);
+            toggle(f,R.drawable.ic_clock,name(plan.routine),String.format(Locale.US,"%02d:%02d",plan.minute/60,plan.minute%60)+" · "+dayText(plan.days),plan.enabled,()->{
+                if(!plan.enabled&&(!exact()||!Ring.notifications(this))){access();return;}
+                plan.enabled=!plan.enabled;plan.reset(now());commit();render();
+            });
+            if(plan.enabled)txt(f,"Next · "+nextText(plan),14,mint,true,6);
+            LinearLayout action=box(f,true,4);
+            weight(link(action,"Edit time",()->planEditor(plan.routine,plan)),0);
+            weight(link(action,"Delete",()->ask("Delete schedule?","Active timers and saved routines stay.","Delete",()->{
+                e.plans.remove(plan);commit();render();
+            })),0);
+        }
+        btn(body,"Browse routines",mint,()->go(1));
+        link(body,"Choose a saved routine",()->openSaved(14));
+        if(!sorted.isEmpty())link(body,"Pause all schedules",()->ask("Pause all schedules?","Current timers keep running.","Pause all",()->{
+            for(Plan p:e.plans)p.enabled=false;commit();render();
+        }));
+    }
+    void planEditor(Routine r,Plan original){
+        if(original==null&&e.plans.size()>=64){toast("Remove a schedule before adding another.");return;}
+        if(!exact()||!Ring.notifications(this)){ask("Set up alerts","Allow notifications and exact alarms, then tap Schedule again.","Review access",this::access);return;}
+        LinearLayout f=form();
+        txt(f,name(r)+" · "+amount(r.length()),16,ink,true,0);
+        LocalTime next=LocalTime.now().plusMinutes(5);
+        int[] minute={original==null?next.getHour()*60+next.getMinute():original.minute};
+        int[] days={original==null?127:original.days};
+        TextView clock=btn(f,"",panel,()->{});
+        Runnable show=()->clock.setText(String.format(Locale.US,"Start at %02d:%02d",minute[0]/60,minute[0]%60));
+        show.run();
+        hit(clock,()->new TimePickerDialog(this,(view,h,m)->{minute[0]=60*h+m;show.run();},minute[0]/60,minute[0]%60,true).show());
+        LinearLayout picks=box(f,false,8);
+        Runnable draw=new Runnable(){public void run(){
+            picks.removeAllViews();
+            LinearLayout shortcuts=box(picks,true,0);
+            int[] masks={127,31,96};
+            for(int mask:masks)weight(link(shortcuts,dayText(mask),()->{days[0]=mask;run();}),0);
+            for(int i=0;i<7;i++){
+                int bit=1<<i;
+                boolean on=(days[0]&bit)!=0;
+                LinearLayout row=entry(picks,on?R.drawable.ic_check:R.drawable.ic_plus,weekdays[i],"",()->{days[0]^=bit;run();});
+                row.setMinimumHeight(dp(48));row.setStateDescription(on?"Selected":"Not selected");
+            }
+        }};
+        draw.run();
+        txt(f,"Saves a separate copy of this routine. Missed starts of one minute or more and duplicate overlapping runs are skipped.",14,muted,false,8);
+        AlertDialog d=dialog("Weekly schedule",wrap(f),"Save",()->{});
+        d.getButton(-1).setOnClickListener(view->{
+            if(days[0]==0){toast("Choose at least one day.");return;}
+            Plan p=new Plan(r,days[0],minute[0],now());
+            for(Plan other:e.plans)if(other!=original&&other.routine.id.equals(r.id)&&other.minute==p.minute&&(other.days&p.days)!=0){
+                toast("This routine is already scheduled at that time.");return;
+            }
+            if(original!=null){p.enabled=original.enabled;e.plans.remove(original);}
+            e.plans.add(p);d.dismiss();if(original==null)planBack=3;commit();go(14);
+        });
+    }
+    final String[] colors={"Periwinkle","Mint","Apricot","Orchid"};
+    final int[] darkAccents={0xff8b9cff,0xff75daba,0xffffb581,0xffdaa2ff};
+    final int[] lightAccents={0xff4f5fd9,0xff006653,0xff954210,0xff76309c};
+    final String[] ringSounds={"System alarm","Soft pulse","Double pulse"};
+    final String[] tones={"Classic","Single beep","Double beep"};
+    final String[] styles={"Use stage settings","Speak stage changes","Replace speech with chimes"};
+    void chooseOption(String title,String key,String[] names){
+        LinearLayout f=form();AlertDialog d=dialog(title,wrap(f),"Done",()->{});
+        for(int i=0;i<names.length;i++){
+            int k=i;btn(f,names[k],prefs.getInt(key,0)==k?mint:panel,()->{
+                prefs.edit().putInt(key,k).apply();d.dismiss();theme();render();
+            });
+        }
+    }
+    void preferences(){
+        spacer(bar("Display & alerts",()->go(9)));
+        LinearLayout f=list(body,12);
+        arrow(f,R.drawable.ic_eye,"Accent color",colors[prefs.getInt("accent",0)],()->chooseOption("Accent color","accent",colors));
+        arrow(f,R.drawable.ic_bell,"Chime",tones[prefs.getInt("tone",0)],()->chooseOption("Chime","tone",tones));
+        arrow(f,R.drawable.ic_clock,"Ring sound",ringSounds[prefs.getInt("ringSound",0)],()->chooseOption("Ring sound","ringSound",ringSounds));
+        arrow(f,R.drawable.ic_mic,"Voice cues",styles[prefs.getInt("soundStyle",0)],()->chooseOption("Voice cues","soundStyle",styles));
+        toggle(f,R.drawable.ic_timer,"Vibrate","Two short pulses with audible alerts",prefs.getBoolean("buzz",false),()->{
+            prefs.edit().putBoolean("buzz",!prefs.getBoolean("buzz",false)).apply();render();
+        });
+        txt(body,"English cues use bundled audio. Silent stages stay silent. Ring uses alarm volume for up to 30 seconds. Set individual alerts in the stage editor.",14,muted,false,12);
+        label(body,"QUICK CONTROLS");
+        LinearLayout controls=list(body,10);
+        toggle(controls,R.drawable.ic_lock,"Timer notification","May allow anyone holding your phone to pause, resume or extend a timer from the lock screen.",e.controls,()->{
+            e.controls=!e.controls;commit();render();
+        });
+        txt(body,"To add the timer widget, long-press an empty area on your phone’s Home screen, choose Widgets and find Kairo. Next switches timers without skipping a stage.",14,muted,false,12);
+    }
 }

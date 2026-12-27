@@ -1,0 +1,11 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_card" android:layout_width="match_parent" android:layout_height="match_parent">
+ <LinearLayout android:id="@+id/open" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+  <TextView android:id="@+id/caption" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#8B9CFF" android:text="Kairo" android:maxLines="1" android:ellipsize="end" android:textSize="14sp"/>
+  <Chronometer android:id="@+id/clock" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#F2F2F5" android:textSize="27sp" android:visibility="gone"/>
+  <TextView android:id="@+id/still" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#F2F2F5" android:text="Open Kairo" android:textSize="21sp"/>
+ </LinearLayout>
+ <LinearLayout android:id="@+id/buttons" android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center" android:visibility="gone">
+<TextView android:id="@+id/toggle" android:layout_width="0dp" android:layout_weight="1" android:gravity="center" android:layout_height="48dp" android:textColor="#8B9CFF" android:textSize="14sp" android:text="Pause"/>
+<TextView android:id="@+id/more" android:layout_width="0dp" android:layout_weight="1" android:gravity="center" android:layout_height="48dp" android:textColor="#8B9CFF" android:textSize="14sp" android:text="+1 min"/>
+<TextView android:id="@+id/cycle" android:layout_width="0dp" android:layout_weight="1" android:gravity="center" android:layout_height="48dp" android:textColor="#8B9CFF" android:textSize="14sp" android:text="Next"/>
+</LinearLayout></LinearLayout>
